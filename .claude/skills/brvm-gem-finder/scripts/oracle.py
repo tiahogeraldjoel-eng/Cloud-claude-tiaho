@@ -32,7 +32,10 @@ from brvm_analyst import format_report, row_to_input, screen
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
-PEPITES = ("PÉPITE (ACHAT PRÉCOCE)", "PÉPITE SPÉCULATIVE (position réduite)", "ACHAT")
+# « PÉPITE SPÉCULATIVE » (dividende suspendu) n'est plus désignée : au journal, 1 sur 9 seulement a
+# battu le Composite à 1 mois (excès moyen -2,9 pts) ; sans dividende, les fonds n'achètent pas.
+# Le titre reste dans le panier s'il est dans le quintile de PER le moins cher.
+PEPITES = ("PÉPITE (ACHAT PRÉCOCE)", "ACHAT")
 SEUIL_SORTIE = 0.90          # revoir la position sous -10 % du cours d'entrée
 OBJECTIF_MAX = 1.5           # objectif plafonné à +50 %
 
@@ -71,7 +74,7 @@ def plan(a, row: dict) -> dict:
         objectif = round(min(eps * per_s, prix * OBJECTIF_MAX), -1)
     rdt = a.metrics["rendement_pct"] or 0.0
     return {
-        "entree": (row.get("bid") or prix, row.get("ask") or prix),
+        "entree": tuple(sorted((row.get("bid") or prix, row.get("ask") or prix))),
         "objectif": objectif,
         "potentiel_pct": round((objectif / prix - 1) * 100 + rdt, 1) if objectif else None,
         "seuil_sortie": round(prix * SEUIL_SORTIE, -1),

@@ -80,6 +80,7 @@ class Analysis:
     llm_comment: Optional[str] = None
     eps_growth: Optional[float] = None
     dividend_suspended: bool = False
+    risk_notes: str = ""
 
 
 def _ratio(num: Optional[float], den: Optional[float]) -> Optional[float]:
@@ -216,13 +217,17 @@ def score_pillars(t: TickerInput, m: dict) -> Analysis:
 
     a = Analysis(ticker=t.ticker, metrics=m, pillars=pillars, flags=flags,
                  score=sum(pillars.values()), eps_growth=t.eps_growth,
-                 dividend_suspended=t.dividend_suspended)
+                 dividend_suspended=t.dividend_suspended, risk_notes=t.risk_notes or "")
     a.verdict = _verdict(a, m)
     return a
 
 
 def _verdict(a: Analysis, m: dict) -> str:
     p = a.pillars
+    # Alerte émetteur saisie dans fondamentaux.csv (« ÉVITER : … ») : OPA/retrait à prix décoté,
+    # suspension, litige majeur… Elle prime sur tout le reste.
+    if a.risk_notes.upper().startswith("ÉVITER"):
+        return "ÉVITER (alerte émetteur)"
     if p["microstructure"] < 0 and (m["hausse_depuis_ipo_pct"] or 0) >= FOMO_HAUSSE_IPO:
         return "PRISE DE BÉNÉFICES" if m["plus_value_pru_pct"] else "ÉVITER (bulle post-IPO)"
     if p["valorisation"] < 0 and (m["rendement_pct"] or 0) < RENDEMENT_FAIBLE:
@@ -231,7 +236,9 @@ def _verdict(a: Analysis, m: dict) -> str:
     if (p["valorisation"] >= 2 and p["rentabilite"] >= 0 and a.score >= 2 and not bpa_en_baisse):
         return ("PÉPITE SPÉCULATIVE (position réduite)" if a.dividend_suspended
                 else "PÉPITE (ACHAT PRÉCOCE)")
-    if p["valorisation"] > 0 and p["rentabilite"] > 0 and a.score >= 2:
+    # Bénéfice effondré (≥ 50 %) ou perte : le PER affiché est périmé, pas d'achat (cas NEI-CEDA).
+    effondre = a.eps_growth is not None and a.eps_growth <= -0.5
+    if p["valorisation"] > 0 and p["rentabilite"] > 0 and a.score >= 2 and not effondre:
         return "ACHAT"
     return "CONSERVATION (WATCHLIST)"
 
@@ -337,7 +344,7 @@ def load_universe(path: str, index_perf_ytd_pct: Optional[float] = None) -> list
 
 
 _VERDICT_RANG = {"PÉPITE (ACHAT PRÉCOCE)": 0, "PÉPITE SPÉCULATIVE (position réduite)": 1, "ACHAT": 1, "CONSERVATION (WATCHLIST)": 2,
-                 "PRISE DE BÉNÉFICES": 3, "ÉVITER (bulle post-IPO)": 4}
+                 "PRISE DE BÉNÉFICES": 3, "ÉVITER (bulle post-IPO)": 4, "ÉVITER (alerte émetteur)": 4}
 
 
 def screen(inputs: list, top: int = 3) -> list:

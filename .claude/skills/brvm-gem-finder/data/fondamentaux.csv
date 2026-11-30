@@ -1,6 +1,6 @@
 ticker,eps_growth,dividend_suspended,ipo_price,sessions_since_ipo,risk_notes,source
 STBC,-0.14,,,,"9 mois 2026 : RN ~26,6 Mds contre ~31,0 (-14 %) ; T3 seul -33 % malgré volumes +18,5 % ; pression fiscale tabac","Rapports T2 et T3 2026 SITAB ; BloomAfrik (T1) (communiqués BRVM transmis par l'utilisateur)"
-ORGT,0.015,oui,,,"S1 2026 : résultat net +1 % (18,5 Mds) porté par le coût du risque (-80 %), PNB -1 %, crédits -3 % ; renforcement des fonds propres en cours : risque de dilution","Rapport S1 2026 Oragroup (BRVM, 09/10/2026)"
+ORGT,0.14,oui,,,"9 mois 2026 : résultat net 21,7 Mds contre 19,1 (+14 %), PNB +8 %, crédits -9 % ; dividende suspendu, renforcement des fonds propres en cours : risque de dilution","Rapport T3 2026 Oragroup (BRVM, novembre 2026)"
 ETIT,0.09,,,,"Résultats en USD (+13 % sur 9 mois, +9 % en FCFA) ; bénéfice en baisse dans l'UEMOA et au Nigeria ; risques change et énergie au S2","Rapport T3 2026 ETI (BRVM, 28/10/2026)"
 CBIBF,0.178,,,,"9 mois 2026 : RN 62,3 Mds contre 52,9 ; Risque pays Burkina (sécurité)","Rapport 9 mois 2026 (BRVM, coris-bank-international)"
 BOABF,0.343,,,,"9 mois 2026 : RN 18,1 Mds contre 13,4 ; PNB seulement +5,6 % ; la hausse du RN vient surtout du bas du compte (RAI +38 %)","Rapport 9 mois 2026 (BRVM, bank-africa-bf)"
@@ -43,3 +43,4 @@ CFAC,-0.27,,,,"S1 2026 : RN 4,0 Mds contre 5,4 (-27 %) ; CA stable, résultat d'
 SMBC,0.57,,,,"9 mois 2026 : RN 8,9 Mds contre 5,7 (+57 %) ; CA +15 %, marge de raffinage internationale favorable (cyclique)","Rapport 9 mois 2026 SMB (communiqués BRVM transmis par l'utilisateur)"
 SOGC,-0.34,,,,"9 mois 2026 : RN 7,6 Mds contre 11,5 (-34 %) ; CA -11 % (prix du caoutchouc)","Rapport 9 mois 2026 SOGB (communiqués BRVM transmis par l'utilisateur)"
 STAC,-1.0,,,,"S1 2026 : perte de 1,8 Md contre 0,56 Md ; CA -70 %","Rapport S1 2026 SETAO (communiqués BRVM transmis par l'utilisateur)"
+UNLC,,,,,"ÉVITER : 99,78 % du capital cédé à SDTM et associés à 1 035 FCFA (avis BRVM 345-2026 du 30/11/2026) contre un cours de référence de 38 850 FCFA sans échanges ; risque d'offre de retrait à prix très décoté","Avis BRVM 345-2026 et déclarations de franchissement de seuil du 30/11/2026"
