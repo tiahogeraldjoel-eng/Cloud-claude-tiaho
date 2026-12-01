@@ -213,9 +213,11 @@ function renderKpis(d) {
   setText('mc-brvm10',        brvm30val        ? fmt(brvm30val,2)         : '—');
   setText('hdr-composite',    m.brvm_composite ? fmt(m.brvm_composite,2)  : '—');
   setText('hdr-brvm10',       brvm30val        ? fmt(brvm30val,2)         : '—');
-  // Sous-libellés descriptifs
-  setText('mc-composite-var', 'Indice Régional BRVM');
-  setText('mc-brvm10-var',    'BRVM-30 (Top Capitalisations)');
+  // BRVM Prestige (10 valeurs phares)
+  if(m.brvm_prestige) {
+    setText('mc-prestige', fmt(m.brvm_prestige,2));
+    setText('hdr-prestige', fmt(m.brvm_prestige,2));
+  }
   const adv=m.advances||0, dec=m.declines||0;
   const advEl=document.getElementById('mc-adv');
   const decEl=document.getElementById('mc-dec');

@@ -80,6 +80,10 @@
         <span id="hdr-brvm10" class="font-semibold">—</span>
       </div>
       <div class="flex flex-col items-center">
+        <span class="text-slate-400 text-xs">BRVM Prestige</span>
+        <span id="hdr-prestige" class="font-semibold">—</span>
+      </div>
+      <div class="flex flex-col items-center">
         <span class="text-slate-400 text-xs">Séance</span>
         <span id="hdr-session" class="font-semibold text-xs px-2 py-0.5 rounded-full bg-slate-700">—</span>
       </div>
@@ -179,16 +183,21 @@
   <div id="tab-dashboard" class="tab-content">
 
     <!-- Cartes résumé marché -->
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
       <div class="metric-card">
         <span class="metric-label">BRVM Composite</span>
         <span id="mc-composite" class="metric-value">—</span>
-        <span id="mc-composite-var" class="metric-var">—</span>
+        <span id="mc-composite-var" class="metric-var text-slate-400">Indice Régional</span>
       </div>
       <div class="metric-card">
         <span class="metric-label">BRVM-30</span>
         <span id="mc-brvm10" class="metric-value">—</span>
-        <span id="mc-brvm10-var" class="metric-var">—</span>
+        <span id="mc-brvm10-var" class="metric-var text-slate-400">Top Capitalisations</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-label">BRVM Prestige</span>
+        <span id="mc-prestige" class="metric-value">—</span>
+        <span id="mc-prestige-var" class="metric-var text-slate-400">10 Valeurs Phares</span>
       </div>
       <div class="metric-card">
         <span class="metric-label">Hausses / Baisses</span>
@@ -249,6 +258,9 @@
             <button onclick="filterNewsBySource('lejecos.com')"
               class="news-src-btn text-xs px-2 py-0.5 rounded border border-slate-700 text-slate-500 hover:border-green-500 transition-colors"
               data-src="lejecos.com">🟢 Ecos</button>
+            <button onclick="filterNewsBySource('agenceecofin.com')"
+              class="news-src-btn text-xs px-2 py-0.5 rounded border border-slate-700 text-slate-500 hover:border-orange-500 transition-colors"
+              data-src="agenceecofin.com">🟠 Ecofin</button>
           </div>
         </div>
         <div id="news-list" class="space-y-1.5 max-h-72 overflow-y-auto flex-1">

@@ -1235,6 +1235,7 @@ def api_market_summary():
         market_out["declines"] = computed_dec
     # Alias brvm_30 pour la cohérence label UI — brvm_10 est le nom legacy DB
     market_out["brvm_30"] = market_out.get("brvm_10")
+    # brvm_prestige transmis tel quel (nouveau champ migration 11)
 
     return {
         "market":      market_out,
@@ -1274,6 +1275,51 @@ def api_movers():
         "losers":  sorted(with_var, key=lambda x: x["variation_pct"])[:10],
         "volume":  sorted(with_vol, key=lambda x: x["volume"], reverse=True)[:10],
     }
+
+
+_div_calendar_cache: Dict = {"data": None, "ts": 0.0}
+_DIV_CALENDAR_TTL = 6 * 3600  # 6 heures
+
+
+@app.get("/api/market/dividend-calendar")
+def api_dividend_calendar(refresh: bool = False):
+    """
+    Calendrier officiel des dividendes BRVM depuis brvm.org/fr/esv/paiement-de-dividendes.
+    Mis en cache 6h. Paramètre refresh=true force le re-scraping.
+    """
+    now = time.time()
+    if not refresh and _div_calendar_cache["data"] is not None and (now - _div_calendar_cache["ts"]) < _DIV_CALENDAR_TTL:
+        return _div_calendar_cache["data"]
+
+    raw = scraper.scrape_brvm_dividend_calendar()
+
+    # Enrichir avec les symboles connus via correspondance nom
+    stocks = db.get_all_stocks()
+    name_to_sym: Dict[str, str] = {}
+    for s in stocks:
+        name_to_sym[s["name"].upper()[:10]] = s["symbol"]
+        name_to_sym[s["symbol"]] = s["symbol"]
+
+    enriched = []
+    for entry in raw:
+        name_up = entry.get("name_raw", "").upper()
+        # Chercher symbole par correspondance partielle du nom
+        sym = None
+        for key, candidate in name_to_sym.items():
+            if key[:8] in name_up or name_up[:8] in key:
+                sym = candidate
+                break
+        enriched.append({**entry, "symbol": sym})
+
+    result = {
+        "calendar": enriched,
+        "count": len(enriched),
+        "source": "brvm.org",
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    _div_calendar_cache["data"] = result
+    _div_calendar_cache["ts"] = now
+    return result
 
 
 # ─── SYNTHÈSE DES TENDANCES (cycle de marché par titre) ──────────────────────
