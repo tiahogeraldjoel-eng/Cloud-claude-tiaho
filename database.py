@@ -354,6 +354,13 @@ def init_db() -> None:
     except Exception:
         pass
 
+    # ── Migration 11 : indice BRVM Prestige ──────────────────────────────────
+    try:
+        c.execute("ALTER TABLE market_data ADD COLUMN brvm_prestige REAL")
+        conn.commit()
+    except Exception:
+        pass
+
     conn.commit()
 
     # ── Seed stocks (INSERT OR IGNORE — ne touche pas aux lignes existantes) ─
@@ -493,11 +500,14 @@ def get_latest_prices_all() -> List[Dict]:
 
 def upsert_market_data(data: Dict) -> None:
     conn = get_connection()
+    data.setdefault("brvm_prestige", None)
     conn.execute("""
-        INSERT INTO market_data (date,brvm_composite,brvm_10,advances,declines,unchanged,total_volume,total_value)
-        VALUES (:date,:brvm_composite,:brvm_10,:advances,:declines,:unchanged,:total_volume,:total_value)
+        INSERT INTO market_data (date,brvm_composite,brvm_10,brvm_prestige,advances,declines,unchanged,total_volume,total_value)
+        VALUES (:date,:brvm_composite,:brvm_10,:brvm_prestige,:advances,:declines,:unchanged,:total_volume,:total_value)
         ON CONFLICT(date) DO UPDATE SET
-            brvm_composite=excluded.brvm_composite, brvm_10=excluded.brvm_10,
+            brvm_composite=COALESCE(excluded.brvm_composite, brvm_composite),
+            brvm_10=COALESCE(excluded.brvm_10, brvm_10),
+            brvm_prestige=COALESCE(excluded.brvm_prestige, brvm_prestige),
             advances=excluded.advances, declines=excluded.declines,
             unchanged=excluded.unchanged, total_volume=excluded.total_volume,
             total_value=excluded.total_value

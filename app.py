@@ -1235,6 +1235,7 @@ def api_market_summary():
         market_out["declines"] = computed_dec
     # Alias brvm_30 pour la cohérence label UI — brvm_10 est le nom legacy DB
     market_out["brvm_30"] = market_out.get("brvm_10")
+    # brvm_prestige transmis tel quel (nouveau champ migration 11)
 
     return {
         "market":      market_out,
@@ -1274,6 +1275,51 @@ def api_movers():
         "losers":  sorted(with_var, key=lambda x: x["variation_pct"])[:10],
         "volume":  sorted(with_vol, key=lambda x: x["volume"], reverse=True)[:10],
     }
+
+
+_div_calendar_cache: Dict = {"data": None, "ts": 0.0}
+_DIV_CALENDAR_TTL = 6 * 3600  # 6 heures
+
+
+@app.get("/api/market/dividend-calendar")
+def api_dividend_calendar(refresh: bool = False):
+    """
+    Calendrier officiel des dividendes BRVM depuis brvm.org/fr/esv/paiement-de-dividendes.
+    Mis en cache 6h. Paramètre refresh=true force le re-scraping.
+    """
+    now = time.time()
+    if not refresh and _div_calendar_cache["data"] is not None and (now - _div_calendar_cache["ts"]) < _DIV_CALENDAR_TTL:
+        return _div_calendar_cache["data"]
+
+    raw = scraper.scrape_brvm_dividend_calendar()
+
+    # Enrichir avec les symboles connus via correspondance nom
+    stocks = db.get_all_stocks()
+    name_to_sym: Dict[str, str] = {}
+    for s in stocks:
+        name_to_sym[s["name"].upper()[:10]] = s["symbol"]
+        name_to_sym[s["symbol"]] = s["symbol"]
+
+    enriched = []
+    for entry in raw:
+        name_up = entry.get("name_raw", "").upper()
+        # Chercher symbole par correspondance partielle du nom
+        sym = None
+        for key, candidate in name_to_sym.items():
+            if key[:8] in name_up or name_up[:8] in key:
+                sym = candidate
+                break
+        enriched.append({**entry, "symbol": sym})
+
+    result = {
+        "calendar": enriched,
+        "count": len(enriched),
+        "source": "brvm.org",
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    _div_calendar_cache["data"] = result
+    _div_calendar_cache["ts"] = now
+    return result
 
 
 # ─── SYNTHÈSE DES TENDANCES (cycle de marché par titre) ──────────────────────
@@ -1382,6 +1428,65 @@ def api_screener_stocks():
     _screener_stocks_cache["data"] = result
     _screener_stocks_cache["ts"]   = now
     return result
+
+
+@app.get("/api/screener/csv")
+def api_screener_csv():
+    """Export CSV du screener — tous les titres BRVM avec fondamentaux et recommandations."""
+    import csv
+    data = api_screener_stocks()
+    stocks = data.get("stocks", [])
+
+    headers = [
+        "Symbole", "Nom", "Secteur", "Pays", "Cours", "Variation%",
+        "Market Cap (MXOF)", "PER", "BPA", "Valeur Comptable", "PBR",
+        "Rdt Div Brut%", "Rdt Div Net%", "DPA Net", "Statut Div",
+        "Liquidité", "Vol Moy 30j", "Recommandation", "Score", "Score Tech", "Score Fund", "Date Reco", "Confiance"
+    ]
+
+    buf = BytesIO()
+    # write BOM for Excel compatibility
+    buf.write(b"\xef\xbb\xbf")
+    import io as _io
+    text_buf = _io.StringIO()
+    writer = csv.writer(text_buf, delimiter=";")
+    writer.writerow(headers)
+    for s in stocks:
+        mc = s.get("market_cap")
+        writer.writerow([
+            s.get("symbol", ""),
+            s.get("name", ""),
+            s.get("sector", ""),
+            s.get("country", ""),
+            s.get("close", ""),
+            s.get("variation_pct", ""),
+            round(mc / 1_000_000, 1) if mc else "",
+            s.get("per", ""),
+            s.get("eps", ""),
+            s.get("book_value", ""),
+            s.get("pbr", ""),
+            s.get("div_yield_gross", ""),
+            s.get("div_yield_net", ""),
+            s.get("dps_net", ""),
+            s.get("div_status", ""),
+            s.get("liq_level", ""),
+            s.get("avg_vol_30d", ""),
+            s.get("recommendation", ""),
+            s.get("score", ""),
+            s.get("score_tech", ""),
+            s.get("score_fund", ""),
+            s.get("reco_date", ""),
+            s.get("confidence", ""),
+        ])
+    buf.write(text_buf.getvalue().encode("utf-8"))
+    buf.seek(0)
+
+    filename = f"brvm_screener_{datetime.now().strftime('%Y%m%d')}.csv"
+    return StreamingResponse(
+        buf,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
 
 
 # ─── DIVIDENDES (endpoint dédié) ─────────────────────────────────────────────

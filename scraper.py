@@ -869,13 +869,76 @@ def _scrape_lejecos_news() -> List[Dict]:
     return result
 
 
+def _scrape_agenceecofin_news() -> List[Dict]:
+    """
+    Actualités financières BRVM/UEMOA depuis agenceecofin.com.
+    Section finance/bourse de la zone UEMOA — analyses et communiqués.
+    """
+    base   = "https://www.agenceecofin.com"
+    source = "agenceecofin.com"
+    today  = _today()
+    result : List[Dict] = []
+    seen   : set = set()
+
+    kw = [
+        "brvm","bourse","action","cours","cotation","invest","uemoa","dividende",
+        "ago","résultat","bpa","eps","sonatel","sgbc","ecobank","coris","bank",
+        "capitalisation","indice","introduction","ipo","obligation","titre","fcfa",
+    ]
+
+    urls = [
+        f"{base}/bourse",
+        f"{base}/finance",
+    ]
+
+    for url in urls:
+        soup = _get(url, referer=f"{base}/", timeout=20)
+        if not soup:
+            continue
+
+        anchors = []
+        for tag in soup.find_all(["article", "h2", "h3", "h4"]):
+            a = tag.find("a", href=True)
+            if a:
+                anchors.append(a)
+
+        if not anchors:
+            anchors = [a for a in soup.find_all("a", href=True)
+                       if any(seg in (a.get("href") or "") for seg in
+                              ["/bourse", "/finance", "/2025", "/2026", "/brvm"])]
+
+        for a in anchors:
+            title = " ".join(a.get_text(" ", strip=True).split())
+            href  = a.get("href", "").strip()
+            if not (25 <= len(title) <= 250):
+                continue
+            if title in seen:
+                continue
+            if not any(k in title.lower() for k in kw):
+                continue
+            seen.add(title)
+            full_url = _norm_url(href, base)
+            if not full_url or "javascript:" in full_url:
+                continue
+            result.append({"title": title, "url": full_url, "source": source, "published": today})
+            if len(result) >= 12:
+                break
+
+        if result:
+            break
+
+    logger.info(f"agenceecofin news: {len(result)} articles")
+    return result
+
+
 def scrape_news() -> List[Dict]:
     """
-    Agrège les actualités BRVM/UEMOA depuis 4 sources :
+    Agrège les actualités BRVM/UEMOA depuis 5 sources :
       1. sikafinance.com/marches/actualites_bourse_brvm  (source principale — dividendes, AGO)
       2. richbourse.com/common/news/index                (actualités UEMOA)
-      3. lejecos.com                                     (économie régionale)
-      4. sika.finance                                    (marché BRVM)
+      3. agenceecofin.com                                (analyses macro UEMOA)
+      4. lejecos.com                                     (économie régionale)
+      5. sika.finance                                    (marché BRVM)
     Les actualités dividendes/exercice 2025 sont extraites en priorité.
     """
     today = _today()
@@ -896,14 +959,21 @@ def scrape_news() -> List[Dict]:
             seen_titles.add(item["title"])
             all_news.append(item)
 
-    # ── Source 3 : lejecos (scraper dédié sections finance/bourse) ───────────────
+    # ── Source 3 : agenceecofin (analyses macro UEMOA) ───────────────────────────
+    ecofin_items = _scrape_agenceecofin_news()
+    for item in ecofin_items:
+        if item["title"] not in seen_titles:
+            seen_titles.add(item["title"])
+            all_news.append(item)
+
+    # ── Source 4 : lejecos (scraper dédié sections finance/bourse) ───────────────
     lejecos_items = _scrape_lejecos_news()
     for item in lejecos_items:
         if item["title"] not in seen_titles:
             seen_titles.add(item["title"])
             all_news.append(item)
 
-    # ── Source 4 : sika.finance (avec filtre mots-clés) ──────────────────────
+    # ── Source 5 : sika.finance (avec filtre mots-clés) ──────────────────────
     kw = ["brvm","bourse","action","marché","titre","cotation","cours","invest","uemoa",
           "dividende","ago","résultat","bnpa","bpa","exercice"]
     soup = _get("https://www.sika.finance/fr/marche/brvm")
@@ -915,8 +985,8 @@ def scrape_news() -> List[Dict]:
                 seen_titles.add(item["title"])
                 all_news.append(item)
 
-    logger.info(f"news total : {len(all_news)} articles ({len(sika_items)} sika + {len(rich_items)} richbourse + {len(lejecos_items)} lejecos)")
-    return all_news[:30]
+    logger.info(f"news total : {len(all_news)} articles ({len(sika_items)} sika + {len(rich_items)} richbourse + {len(ecofin_items)} ecofin + {len(lejecos_items)} lejecos)")
+    return all_news[:35]
 
 
 # ─── BRVM.ORG — SOURCE OFFICIELLE (session isolée, SSL bypass) ───────────────
@@ -1034,13 +1104,14 @@ def scrape_brvm_org() -> List[Dict]:
 def scrape_brvm_org_indices() -> Dict:
     """
     Indices et statistiques de marché depuis brvm.org (Top5/Flop5/Activité).
+    Extrait BRVM-C, BRVM-30 et BRVM-PRESTIGE depuis le ticker défilant de la page.
     """
     import urllib3
     urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
     url  = f"{BRVM_BASE}/fr/cours-actions/0"
     result = {
-        "date": _today(), "brvm_composite": None, "brvm_10": None,
+        "date": _today(), "brvm_composite": None, "brvm_10": None, "brvm_prestige": None,
         "advances": 0, "declines": 0, "unchanged": 0,
         "total_volume": None, "total_value": None,
     }
@@ -1052,7 +1123,7 @@ def scrape_brvm_org_indices() -> Dict:
 
         # ── Indices BRVM depuis brvm.org ───────────────────────────────────────
         # Le site publie BRVM-C (Composite), BRVM-30 et BRVM-PRES dans un tableau
-        # BRVM-30 est le successeur du BRVM-10 (Top 30 capitalisations)
+        # Stratégie 1 : table "Activités du marché" qui liste les 3 indices
         for row in soup.find_all("tr"):
             cells = [c.get_text(strip=True) for c in row.find_all(["td","th"])]
             if len(cells) >= 2:
@@ -1064,8 +1135,22 @@ def scrape_brvm_org_indices() -> Dict:
                     if "BRVMC" in label or label in ("BRVMC", "BRVM-C", "BRVM_C"):
                         result["brvm_composite"] = val
                     elif "BRVM30" in label or "BRVM-30" in label:
-                        # BRVM-30 = successeur du BRVM-10 (top capitalisations)
                         result["brvm_10"] = val
+                    elif "BRVMPRES" in label or "BRVMPRESTIGE" in label or "PRESTIGE" in label:
+                        result["brvm_prestige"] = val
+
+        # Stratégie 2 : ticker défilant (span avec les indices)
+        # Format: "BRVM-C 456.03 0.59%" / "BRVM-30 220.84 0.63%" / "BRVM-PRES 172.45 0.25%"
+        page_text = soup.get_text(" ", strip=True)
+        for pattern, field in [
+            (r"BRVM[- ]?C\s+([\d]+\.[\d]+)", "brvm_composite"),
+            (r"BRVM[- ]?30\s+([\d]+\.[\d]+)", "brvm_10"),
+            (r"BRVM[- ]?PRES(?:TIGE)?\s+([\d]+\.[\d]+)", "brvm_prestige"),
+        ]:
+            if result[field] is None:
+                m = re.search(pattern, page_text, re.IGNORECASE)
+                if m:
+                    result[field] = float(m.group(1))
 
         # Table[2] : Activités du marché → valeur totale
         if len(tables) >= 3:
@@ -1090,9 +1175,92 @@ def scrape_brvm_org_indices() -> Dict:
                         elif "flop" in txt.lower() or "baisse" in txt.lower():
                             result["declines"] = n
 
-        logger.info(f"brvm.org indices: Composite={result['brvm_composite']}, BRVM30={result['brvm_10']}")
+        logger.info(
+            f"brvm.org indices: Composite={result['brvm_composite']}, "
+            f"BRVM30={result['brvm_10']}, Prestige={result['brvm_prestige']}"
+        )
     except Exception as e:
         logger.warning(f"brvm.org indices : {e}")
+
+    return result
+
+
+def scrape_brvm_dividend_calendar() -> List[Dict]:
+    """
+    Scrape le calendrier officiel des dividendes depuis brvm.org/fr/esv/paiement-de-dividendes.
+    Retourne une liste de dicts : {symbol, name, exercice, payment_date, ex_date, dnpa, source}
+
+    Structure table :
+      Émetteur | Obligation | Action | Exercice | Date paiement | Date ex-dividende | Montant net | Avis
+    """
+    import urllib3
+    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+    url = f"{BRVM_BASE}/fr/esv/paiement-de-dividendes"
+    result: List[Dict] = []
+
+    try:
+        r = _BRVM_SESSION.get(url, headers={"Accept": "text/html", "Referer": f"{BRVM_BASE}/fr/"}, timeout=25, verify=False)
+        r.raise_for_status()
+        soup = BeautifulSoup(r.content, "lxml")
+
+        # Localiser la table principale (en-tête contient "Émetteur" et "dividende")
+        target_table = None
+        for table in soup.find_all("table"):
+            hdr = " ".join(c.get_text(strip=True) for c in table.find_all(["th", "td"])[:8]).lower()
+            if "metteur" in hdr or "dividende" in hdr or "paiement" in hdr:
+                target_table = table
+                break
+
+        if not target_table:
+            logger.warning("BRVM dividend calendar: table introuvable")
+            return result
+
+        rows = target_table.find_all("tr")[1:]  # skip header
+        for row in rows:
+            cells = [c.get_text(strip=True) for c in row.find_all(["td", "th"])]
+            if len(cells) < 5:
+                continue
+
+            name_raw   = cells[0]   # Émetteur
+            exercice   = cells[3] if len(cells) > 3 else None
+            pay_date   = cells[4] if len(cells) > 4 else None
+            ex_date    = cells[5] if len(cells) > 5 else None
+            amount_raw = cells[6] if len(cells) > 6 else None
+
+            # Extraire le montant DNPA (ex: "92 FCFA" → 92.0)
+            dnpa = None
+            if amount_raw:
+                m = re.search(r"([\d\s,\.]+)\s*(?:FCFA|CFA|F\b)", amount_raw, re.IGNORECASE)
+                if m:
+                    raw = m.group(1).replace("\xa0", "").replace(" ", "").replace(",", ".")
+                    try:
+                        dnpa = float(raw)
+                    except ValueError:
+                        pass
+
+            # Extraire l'exercice (ex: "2025" ou "Exercice 2025")
+            exercice_year = None
+            if exercice:
+                em = re.search(r"(\d{4})", exercice)
+                if em:
+                    exercice_year = int(em.group(1))
+
+            # Extraire symbole depuis le nom (chercher dans la DB)
+            # Format typique: "BOLLORE TRANSPORT & LOGISTICS" → chercher SDSC
+            # On stocke le nom brut et laisse app.py faire le rapprochement
+            result.append({
+                "name_raw":      name_raw,
+                "exercice_year": exercice_year,
+                "payment_date":  pay_date,
+                "ex_date":       ex_date,
+                "dnpa":          dnpa,
+                "source":        "brvm.org-calendar",
+            })
+
+        logger.info(f"BRVM dividend calendar: {len(result)} entrées scrapeées")
+    except Exception as e:
+        logger.warning(f"scrape_brvm_dividend_calendar: {e}")
 
     return result
 
@@ -1126,6 +1294,9 @@ def fetch_all() -> Dict:
         # BRVM-30 vient toujours de brvm.org (AFX ne le publie pas)
         if brvm_idx.get("brvm_10"):
             market["brvm_10"] = brvm_idx["brvm_10"]
+        # BRVM-PRESTIGE vient de brvm.org
+        if brvm_idx.get("brvm_prestige"):
+            market["brvm_prestige"] = brvm_idx["brvm_prestige"]
         # Advances/declines : fusionner les meilleures valeurs
         for key in ("advances", "declines", "unchanged", "total_value"):
             if not market.get(key) and brvm_idx.get(key):
