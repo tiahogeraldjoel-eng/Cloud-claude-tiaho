@@ -1430,6 +1430,65 @@ def api_screener_stocks():
     return result
 
 
+@app.get("/api/screener/csv")
+def api_screener_csv():
+    """Export CSV du screener — tous les titres BRVM avec fondamentaux et recommandations."""
+    import csv
+    data = api_screener_stocks()
+    stocks = data.get("stocks", [])
+
+    headers = [
+        "Symbole", "Nom", "Secteur", "Pays", "Cours", "Variation%",
+        "Market Cap (MXOF)", "PER", "BPA", "Valeur Comptable", "PBR",
+        "Rdt Div Brut%", "Rdt Div Net%", "DPA Net", "Statut Div",
+        "Liquidité", "Vol Moy 30j", "Recommandation", "Score", "Score Tech", "Score Fund", "Date Reco", "Confiance"
+    ]
+
+    buf = BytesIO()
+    # write BOM for Excel compatibility
+    buf.write(b"\xef\xbb\xbf")
+    import io as _io
+    text_buf = _io.StringIO()
+    writer = csv.writer(text_buf, delimiter=";")
+    writer.writerow(headers)
+    for s in stocks:
+        mc = s.get("market_cap")
+        writer.writerow([
+            s.get("symbol", ""),
+            s.get("name", ""),
+            s.get("sector", ""),
+            s.get("country", ""),
+            s.get("close", ""),
+            s.get("variation_pct", ""),
+            round(mc / 1_000_000, 1) if mc else "",
+            s.get("per", ""),
+            s.get("eps", ""),
+            s.get("book_value", ""),
+            s.get("pbr", ""),
+            s.get("div_yield_gross", ""),
+            s.get("div_yield_net", ""),
+            s.get("dps_net", ""),
+            s.get("div_status", ""),
+            s.get("liq_level", ""),
+            s.get("avg_vol_30d", ""),
+            s.get("recommendation", ""),
+            s.get("score", ""),
+            s.get("score_tech", ""),
+            s.get("score_fund", ""),
+            s.get("reco_date", ""),
+            s.get("confidence", ""),
+        ])
+    buf.write(text_buf.getvalue().encode("utf-8"))
+    buf.seek(0)
+
+    filename = f"brvm_screener_{datetime.now().strftime('%Y%m%d')}.csv"
+    return StreamingResponse(
+        buf,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
 # ─── DIVIDENDES (endpoint dédié) ─────────────────────────────────────────────
 
 @app.get("/api/market/dividends")

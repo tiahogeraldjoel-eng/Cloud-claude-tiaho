@@ -295,28 +295,13 @@ function renderOpportunities(stocks) {
 
 // ─── Export CSV screener ──────────────────────────────────────────────────────
 function exportScreenerCSV() {
-  if (!_screenerData || !_screenerData.length) return;
-  const headers = ['Ticker','Nom','Secteur','Pays','Cours','Variation%','Cap. Marché',
-                   'P/E','EPS','Valeur Comptable','PBR','Rdt Net%','Rdt Brut%','DPS Net',
-                   'Statut Div.','Liq.','Vol. Moy. 30j','Recommandation','Score','Date Reco'];
-  const rows = _screenerData.map(s => [
-    s.symbol, s.name, s.sector, s.country,
-    s.close??'', s.variation_pct??'', s.market_cap??'',
-    s.per??'', s.eps??'', s.book_value??'', s.pbr??'',
-    s.div_yield_net??'', s.div_yield_gross??'', s.dps_net??'',
-    s.div_status??'', s.liq_level??'', s.avg_vol_30d??'',
-    s.recommendation??'', s.score??'', s.reco_date??'',
-  ].map(v => `"${String(v).replace(/"/g,'""')}"`));
-  const csv = [headers.join(','), ...rows.map(r=>r.join(','))].join('\n');
-  const blob = new Blob(['﻿'+csv], {type:'text/csv;charset=utf-8;'});
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
-  a.href = url;
+  // Use server-side endpoint for better Excel compatibility (semicolons + BOM)
+  const a = document.createElement('a');
+  a.href = '/api/screener/csv';
   a.download = `brvm_screener_${new Date().toISOString().slice(0,10)}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }
 
 // ─── Cache news ───────────────────────────────────────────────────────────────
@@ -3421,7 +3406,53 @@ async function previewDividendSources() {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 async function loadCalendarTab() {
-  await Promise.all([loadPositions(), loadAlerts(), loadEvents()]);
+  await Promise.all([loadPositions(), loadAlerts(), loadEvents(), loadOfficialDividendCalendar()]);
+}
+
+async function loadOfficialDividendCalendar(refresh = false) {
+  const el = document.getElementById('official-div-calendar');
+  if (!el) return;
+  try {
+    const url = refresh ? '/api/market/dividend-calendar?refresh=true' : '/api/market/dividend-calendar';
+    const d = await api(url);
+    const items = (d.calendar || []).filter(e => e.payment_date || e.ex_date || e.dnpa);
+    if (!items.length) {
+      el.innerHTML = `<p class="text-slate-500 italic text-center py-4">Aucun paiement de dividende officiel disponible pour le moment.</p>`;
+      return;
+    }
+    const updAt = d.updated_at ? new Date(d.updated_at).toLocaleString('fr-FR') : '';
+    el.innerHTML = `
+      <div class="text-xs text-slate-500 mb-3">Source : brvm.org · ${items.length} entrée${items.length>1?'s':''} · MàJ ${updAt}</div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs">
+          <thead>
+            <tr class="text-slate-500 border-b border-slate-700">
+              <th class="text-left pb-2 pr-3">Société</th>
+              <th class="text-left pb-2 pr-3">Symbole</th>
+              <th class="text-left pb-2 pr-3">Exercice</th>
+              <th class="text-right pb-2 pr-3">DNPA (FCFA)</th>
+              <th class="text-left pb-2 pr-3">Ex-Date</th>
+              <th class="text-left pb-2">Date Paiement</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.slice(0, 30).map(e => `
+            <tr class="border-b border-slate-800/60 hover:bg-slate-800/30 transition-colors">
+              <td class="py-2 pr-3 text-slate-300 font-medium">${(e.name_raw||'—').substring(0,25)}</td>
+              <td class="py-2 pr-3">
+                ${e.symbol ? `<button onclick="openFund('${e.symbol}')" class="text-indigo-400 font-bold hover:text-indigo-300">${e.symbol}</button>` : '<span class="text-slate-500">—</span>'}
+              </td>
+              <td class="py-2 pr-3 text-slate-400">${e.exercice_year || '—'}</td>
+              <td class="py-2 pr-3 text-right font-mono font-semibold ${e.dnpa>0?'text-green-400':'text-slate-400'}">${e.dnpa!=null?fmt(e.dnpa,0):'—'}</td>
+              <td class="py-2 pr-3 text-slate-400 font-mono text-xs">${e.ex_date || '—'}</td>
+              <td class="py-2 text-slate-300 font-mono text-xs">${e.payment_date || '—'}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  } catch(err) {
+    el.innerHTML = `<p class="text-slate-500 italic text-center py-4">Données non disponibles (${err.message||'erreur réseau'}).</p>`;
+  }
 }
 
 // ─── TENDANCES DU MARCHÉ (synthèse des cycles) ────────────────────────────────
