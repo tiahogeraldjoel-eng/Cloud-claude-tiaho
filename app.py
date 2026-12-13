@@ -914,7 +914,9 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 # ─── STATUS ───────────────────────────────────────────────────────────────────
 
-@app.get("/api/status")
+# HEAD accepté : UptimeRobot (offre gratuite) contrôle en HEAD, et FastAPI
+# répond 405 au HEAD sur une route déclarée seulement en GET.
+@app.api_route("/api/status", methods=["GET", "HEAD"])
 def api_status():
     latest_news = db.get_news(1)
     return {
