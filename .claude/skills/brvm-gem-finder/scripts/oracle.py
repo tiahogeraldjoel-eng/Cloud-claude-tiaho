@@ -38,6 +38,16 @@ ROOT = os.path.join(HERE, "..")
 PEPITES = ("PÉPITE (ACHAT PRÉCOCE)", "ACHAT")
 SEUIL_SORTIE = 0.90          # revoir la position sous -10 % du cours d'entrée
 OBJECTIF_MAX = 1.5           # objectif plafonné à +50 %
+EXCLUSIONS = os.path.join(ROOT, "data", "exclusions_panier.csv")
+
+
+def exclusions(path: str = EXCLUSIONS) -> dict:
+    """Titres que l'utilisateur a choisi d'écarter du panier (ticker -> motif). Le backtest les ignore."""
+    if not os.path.exists(path):
+        return {}
+    import csv
+    with open(path, encoding="utf-8") as f:
+        return {r["ticker"].strip(): r.get("motif", "") for r in csv.DictReader(f) if r.get("ticker")}
 
 
 def build_rows(boc_path: str, history: list, enrich: Optional[str]) -> list:
@@ -55,7 +65,7 @@ def pick(rows: list, top: int = 3) -> list:
     return [(a, by[a.ticker]) for a in res if a.verdict in PEPITES][:top]
 
 
-def panier(rows: list) -> list:
+def panier(rows: list, exclus=()) -> list:
     """Tout le quintile de PER le moins cher de la cote (hors suspendus et bulles post-IPO).
     Backtest 2025-2026 : ce panier à poids égaux a battu la cote (≈ +12,5 pts vs Composite à 3 mois
     dans chaque semestre), mais grâce à quelques grands gagnants : il faut le détenir en entier."""
@@ -64,7 +74,7 @@ def panier(rows: list) -> list:
     # Un PER calculé sur un bénéfice annuel qui s'est depuis effondré (≥ 50 % connu) n'est pas « bas ».
     return [(a, by[a.ticker]) for a in res
             if a.pillars.get("valorisation", 0) >= 2 and not a.verdict.startswith("ÉVITER")
-            and not (a.eps_growth is not None and a.eps_growth <= -0.5)]
+            and not (a.eps_growth is not None and a.eps_growth <= -0.5) and a.ticker not in exclus]
 
 
 def plan(a, row: dict) -> dict:
@@ -97,7 +107,7 @@ def fmt(x) -> str:
     return "n.d." if x is None else f"{x:,.0f}".replace(",", " ")
 
 
-def report(date: str, composite, picks: list, cal: dict, bilan: str, basket: list = ()) -> str:
+def report(date: str, composite, picks: list, cal: dict, bilan: str, basket: list = (), exclus=()) -> str:
     out = [f"🔮 ORACLE BRVM — séance du {date} (Composite {composite})", ""]
     if basket:
         out += [f"🧺 PANIER DE L'ORACLE ({len(basket)} titres à poids égaux) — la stratégie qui a battu la cote au backtest :"]
@@ -105,6 +115,8 @@ def report(date: str, composite, picks: list, cal: dict, bilan: str, basket: lis
             rdt = a.metrics["rendement_pct"]
             out.append(f"   {a.ticker:<6} {row['name'][:26]:<26} {fmt(row['price']):>8} FCFA | PER {a.metrics['per']}x"
                        f" | rdt {'n.d.' if rdt is None else f'{rdt} %'} | {a.verdict}")
+        if exclus:
+            out.append(f"   Écarté(s) sur décision de l'utilisateur : {', '.join(sorted(exclus))} (data/exclusions_panier.csv)")
         out += ["   Détenir le panier entier et le revoir chaque mois : la moitié des titres fera moins bien que le "
                 "marché, la performance vient de quelques grands gagnants qu'on ne sait pas désigner à l'avance.", ""]
     if not picks:
@@ -213,14 +225,15 @@ def main() -> None:
         return
 
     rows = build_rows(bocs[-1], bocs[:-1][-20:], args.enrich)
-    picks, basket = pick(rows, args.top), panier(rows)
+    exclus = exclusions()
+    picks, basket = pick(rows, args.top), panier(rows, exclus)
     if not args.no_journal:
         journal.record(args.journal, [entry(a, r, i, "oracle") for i, (a, r) in enumerate(picks, 1)]
                        + [dict(entry(a, r, i, "oracle-panier"), verdict="PANIER") for i, (a, r) in enumerate(basket, 1)])
     dates, prices, comp = journal.load_series(args.boc_dir)
     ev = journal.evaluate(journal.read(args.journal), dates, prices, comp)
     print(report(journal.boc_date(bocs[-1]), rows[0].get("composite") if rows else None,
-                 picks, journal.calibration(ev), journal.bilan(ev), basket))
+                 picks, journal.calibration(ev), journal.bilan(ev), basket, exclus))
 
 
 if __name__ == "__main__":
